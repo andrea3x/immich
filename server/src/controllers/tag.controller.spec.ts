@@ -1,9 +1,9 @@
-import { TagController } from 'src/controllers/tag.controller';
-import { TagService } from 'src/services/tag.service';
 import request from 'supertest';
-import { errorDto } from 'test/medium/responses';
-import { factory } from 'test/small.factory';
-import { ControllerContext, controllerSetup, mockBaseService } from 'test/utils';
+import { TagController } from 'src/controllers/tag.controller.js';
+import { TagService } from 'src/services/tag.service.js';
+import { errorDto } from 'test/medium/responses.js';
+import { factory } from 'test/small.factory.js';
+import { ControllerContext, controllerSetup, mockBaseService } from 'test/utils.js';
 
 describe(TagController.name, () => {
   let ctx: ControllerContext;
@@ -57,6 +57,23 @@ describe(TagController.name, () => {
               'Invalid string: must match pattern /^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/',
           },
         ]),
+      );
+    });
+  });
+
+  describe('POST /tags/assets/search', () => {
+    it('should require valid asset uuids', async () => {
+      const { status, body } = await request(ctx.getHttpServer())
+        .post('/tags/assets/search')
+        .send({ assetIds: ['badid1', 'badid2'] });
+      expect(status).toBe(400);
+      expect(body).toEqual(errorDto.validationError([{ path: ['assetIds', '1'], message: 'Invalid UUID' }]));
+    });
+    it('should require at least one asset uuid', async () => {
+      const { status, body } = await request(ctx.getHttpServer()).post('/tags/assets/search').send({ assetIds: [] });
+      expect(status).toBe(400);
+      expect(body).toEqual(
+        errorDto.validationError([{ path: ['assetIds'], message: 'Too small: expected array to have >=1 items' }]),
       );
     });
   });

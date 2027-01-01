@@ -1,9 +1,9 @@
-import { StackController } from 'src/controllers/stack.controller';
-import { StackService } from 'src/services/stack.service';
 import request from 'supertest';
-import { errorDto } from 'test/medium/responses';
-import { factory } from 'test/small.factory';
-import { ControllerContext, controllerSetup, mockBaseService } from 'test/utils';
+import { StackController } from 'src/controllers/stack.controller.js';
+import { StackService } from 'src/services/stack.service.js';
+import { errorDto } from 'test/medium/responses.js';
+import { factory } from 'test/small.factory.js';
+import { ControllerContext, controllerSetup, mockBaseService } from 'test/utils.js';
 
 describe(StackController.name, () => {
   let ctx: ControllerContext;
@@ -37,8 +37,8 @@ describe(StackController.name, () => {
       expect(status).toBe(400);
       expect(body).toEqual(
         errorDto.validationError([
-          { path: ['assetIds', 0], message: 'Invalid UUID' },
-          { path: ['assetIds', 1], message: 'Invalid UUID' },
+          { path: ['assetIds', '0'], message: 'Invalid UUID' },
+          { path: ['assetIds', '1'], message: 'Invalid UUID' },
         ]),
       );
     });

@@ -1,8 +1,8 @@
-import { SearchController } from 'src/controllers/search.controller';
-import { SearchService } from 'src/services/search.service';
 import request from 'supertest';
-import { errorDto } from 'test/medium/responses';
-import { ControllerContext, controllerSetup, mockBaseService } from 'test/utils';
+import { SearchController } from 'src/controllers/search.controller.js';
+import { SearchService } from 'src/services/search.service.js';
+import { errorDto } from 'test/medium/responses.js';
+import { ControllerContext, controllerSetup, mockBaseService } from 'test/utils.js';
 
 describe(SearchController.name, () => {
   let ctx: ControllerContext;
@@ -141,7 +141,7 @@ describe(SearchController.name, () => {
         .send({ filter: { or: [{ or: [{ city: { eq: 'Oslo' } }] }] } });
       expect(status).toBe(400);
       expect(body).toEqual(
-        errorDto.validationError([{ path: ['filter', 'or', 0], message: 'Unrecognized key: "or"' }]),
+        errorDto.validationError([{ path: ['filter', 'or', '0'], message: 'Unrecognized key: "or"' }]),
       );
     });
 
@@ -151,7 +151,9 @@ describe(SearchController.name, () => {
         .send({ filter: { or: [{}] } });
       expect(status).toBe(400);
       expect(body).toEqual(
-        errorDto.validationError([{ path: ['filter', 'or', 0], message: 'At least one filter condition is required' }]),
+        errorDto.validationError([
+          { path: ['filter', 'or', '0'], message: 'At least one filter condition is required' },
+        ]),
       );
     });
 

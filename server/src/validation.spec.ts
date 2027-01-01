@@ -1,6 +1,6 @@
-import { IsNotSiblingOf, toEmail } from 'src/validation';
 import { describe, expect, it } from 'vitest';
 import z from 'zod';
+import { IsNotSiblingOf, toEmail } from 'src/validation.js';
 
 describe('Validation', () => {
   describe('IsNotSiblingOf', () => {
@@ -68,6 +68,16 @@ describe('Validation', () => {
 
     it('should convert the email to lower case', () => {
       expect(toEmail.parse('tÉst@Immich.Cloud')).toBe('tést@immich.cloud');
+    });
+
+    it('should describe the email with the unicode pattern only', () => {
+      const jsonSchema = z.toJSONSchema(toEmail, { io: 'input' });
+      expect(jsonSchema).toHaveProperty('pattern');
+      expect(jsonSchema).not.toHaveProperty('format');
+    });
+
+    it('should accept a non-ascii email that a format check would reject', () => {
+      expect(toEmail.safeParse('jörg@bücher.de').success).toBe(true);
     });
   });
 });

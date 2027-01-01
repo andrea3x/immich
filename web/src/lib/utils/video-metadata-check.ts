@@ -1,4 +1,4 @@
-const asciiBytes = (text: string): Uint8Array => new Uint8Array([...text].map((c) => c.charCodeAt(0)));
+const asciiBytes = (text: string): Uint8Array => new Uint8Array([...text].map((c) => c.codePointAt(0)!));
 
 // Real-world device-identity marker presence checks. Not split by "make" vs "model" — vendors don't
 // consistently separate the two (e.g. Samsung has no manufacturer field at all, just a device name
@@ -35,7 +35,7 @@ async function readBoxHeader(file: File, offset: number): Promise<BoxHeader | 'e
 
   const view = new DataView(headBuf);
   const size32 = view.getUint32(0, false);
-  const type = String.fromCharCode(view.getUint8(4), view.getUint8(5), view.getUint8(6), view.getUint8(7));
+  const type = String.fromCodePoint(view.getUint8(4), view.getUint8(5), view.getUint8(6), view.getUint8(7));
 
   if (size32 === 1) {
     if (headBuf.byteLength < 16) {

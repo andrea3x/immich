@@ -31,6 +31,7 @@ import 'package:immich_mobile/domain/models/user_metadata.model.dart';
 import 'package:immich_mobile/extensions/string_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/sync_stream.repository.drift.dart';
 import 'package:immich_mobile/infrastructure/utils/exif.converter.dart';
+import 'package:immich_mobile/utils/datetime_helpers.dart';
 import 'package:logging/logging.dart';
 import 'package:openapi/api.dart' as api show AlbumUserRole, AssetEditAction, AssetVisibility, UserMetadataKey;
 import 'package:openapi/api.dart' hide AlbumUserRole, AssetEditAction, AssetVisibility, UserMetadataKey;
@@ -116,6 +117,35 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     }
   }
 
+  Future<void> updateAuthUsersV2(Iterable<SyncAuthUserV2> data) async {
+    try {
+      await _db.batch((batch) {
+        for (final user in data) {
+          final companion = AuthUserEntityCompanion(
+            name: Value(user.name),
+            email: Value(user.email),
+            hasProfileImage: Value(user.hasProfileImage),
+            profileChangedAt: Value(user.profileChangedAt),
+            avatarColor: Value(user.avatarColor.orElse(null)?.toAvatarColor() ?? AvatarColor.primary),
+            isAdmin: Value(user.isAdmin),
+            pinCode: Value(user.pinCode),
+            quotaSizeInBytes: Value(user.quotaSizeInBytes ?? 0),
+            quotaUsageInBytes: Value(user.quotaUsageInBytes),
+          );
+
+          batch.insert(
+            _db.authUserEntity,
+            companion.copyWith(id: Value(user.id)),
+            onConflict: DoUpdate((_) => companion),
+          );
+        }
+      });
+    } catch (error, stack) {
+      _logger.severe('Error: SyncAuthUserV2', error, stack);
+      rethrow;
+    }
+  }
+
   Future<void> deleteUsersV1(Iterable<SyncUserDeleteV1> data) async {
     try {
       await _db.batch((batch) {
@@ -189,6 +219,8 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     try {
       await _db.batch((batch) {
         for (final asset in data) {
+          // cannot use FK here, so manually cascade
+          batch.deleteWhere(_db.assetFaceEntity, (row) => row.assetId.equals(asset.assetId));
           batch.deleteWhere(_db.remoteAssetEntity, (row) => row.id.equals(asset.assetId));
         }
       });
@@ -202,6 +234,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     try {
       await _db.batch((batch) {
         for (final asset in data) {
+          final groupDate = asset.localDateTime ?? asset.fileCreatedAt?.toLocal();
           final companion = RemoteAssetEntityCompanion(
             name: Value(asset.originalFileName),
             type: Value(asset.type.toAssetType()),
@@ -213,6 +246,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             isFavorite: Value(asset.isFavorite),
             ownerId: Value(asset.ownerId),
             localDateTime: Value(asset.localDateTime),
+            groupDate: groupDate == null ? const Value.absent() : Value(timelineGroupDate(groupDate)),
             thumbHash: Value(asset.thumbhash),
             deletedAt: Value(asset.deletedAt),
             visibility: Value(asset.visibility.toAssetVisibility()),
@@ -224,11 +258,18 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             isEdited: Value(asset.isEdited),
           );
 
-          batch.insert(
+          // no server dates, so the day follows created_at, which defaults to now on insert
+          final insert = companion.copyWith(id: Value(asset.id)).toColumns(true);
+          final update = companion.toColumns(true);
+          if (groupDate == null) {
+            insert['group_date'] = currentDateAndTime.modify(const DateTimeModifier.localTime()).date;
+            update['group_date'] = _db.remoteAssetEntity.createdAt.modify(const DateTimeModifier.localTime()).date;
+          }
+          batch.insert<$RemoteAssetEntityTable, RemoteAssetEntityData>(
             _db.remoteAssetEntity,
-            companion.copyWith(id: Value(asset.id)),
+            RawValuesInsertable(insert),
             mode: InsertMode.insertOrReplace,
-            onConflict: DoUpdate((_) => companion),
+            onConflict: DoUpdate((_) => RawValuesInsertable(update)),
           );
         }
       });
@@ -242,6 +283,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     try {
       await _db.batch((batch) {
         for (final asset in data) {
+          final groupDate = asset.localDateTime ?? asset.fileCreatedAt?.toLocal();
           final companion = RemoteAssetEntityCompanion(
             name: Value(asset.originalFileName),
             type: Value(asset.type.toAssetType()),
@@ -253,6 +295,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             isFavorite: Value(asset.isFavorite),
             ownerId: Value(asset.ownerId),
             localDateTime: Value(asset.localDateTime),
+            groupDate: groupDate == null ? const Value.absent() : Value(timelineGroupDate(groupDate)),
             thumbHash: Value(asset.thumbhash),
             deletedAt: Value(asset.deletedAt),
             visibility: Value(asset.visibility.toAssetVisibility()),
@@ -264,11 +307,17 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             isEdited: Value(asset.isEdited),
           );
 
-          batch.insert(
+          final insert = companion.copyWith(id: Value(asset.id)).toColumns(true);
+          final update = companion.toColumns(true);
+          if (groupDate == null) {
+            insert['group_date'] = currentDateAndTime.modify(const DateTimeModifier.localTime()).date;
+            update['group_date'] = _db.remoteAssetEntity.createdAt.modify(const DateTimeModifier.localTime()).date;
+          }
+          batch.insert<$RemoteAssetEntityTable, RemoteAssetEntityData>(
             _db.remoteAssetEntity,
-            companion.copyWith(id: Value(asset.id)),
+            RawValuesInsertable(insert),
             mode: InsertMode.insertOrReplace,
-            onConflict: DoUpdate((_) => companion),
+            onConflict: DoUpdate((_) => RawValuesInsertable(update)),
           );
         }
       });
@@ -360,7 +409,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
       await _db.batch((batch) {
         for (final metadata in data) {
           if (metadata.key == kMobileMetadataKey) {
-            final map = metadata.value as Map<String, Object?>;
+            final map = metadata.value;
             final companion = RemoteAssetCloudIdEntityCompanion(
               cloudId: Value(map['iCloudId']?.toString()),
               createdAt: Value(map['createdAt'] != null ? DateTime.parse(map['createdAt']! as String) : null),
@@ -392,7 +441,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             id: Value(edit.id),
             assetId: Value(edit.assetId),
             action: Value(edit.action.toAssetEditAction()),
-            parameters: Value(edit.parameters as Map<String, Object?>),
+            parameters: Value(edit.parameters),
             sequence: Value(edit.sequence),
           );
 
@@ -415,7 +464,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             id: Value(edit.id),
             assetId: Value(edit.assetId),
             action: Value(edit.action.toAssetEditAction()),
-            parameters: Value(edit.parameters as Map<String, Object?>),
+            parameters: Value(edit.parameters),
             sequence: Value(edit.sequence),
           );
 
@@ -495,7 +544,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     }
   }
 
-  Future<void> updateAlbumsV2(Iterable<SyncAlbumV2> data) async {
+  Future<void> updateAlbumsV3(Iterable<SyncAlbumV3> data) async {
     try {
       await _db.batch((batch) {
         for (final album in data) {
@@ -503,6 +552,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             name: Value(album.name),
             description: Value(album.description),
             isActivityEnabled: Value(album.isActivityEnabled),
+            isPinned: Value(album.isPinned),
             order: Value(album.order.toAlbumAssetOrder()),
             thumbnailAssetId: Value(album.thumbnailAssetId),
             createdAt: Value(album.createdAt),
@@ -517,7 +567,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
         }
       });
     } catch (error, stack) {
-      _logger.severe('Error: updateAlbumsV2', error, stack);
+      _logger.severe('Error: updateAlbumsV3', error, stack);
       rethrow;
     }
   }
@@ -591,7 +641,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     }
   }
 
-  Future<void> updateMemoriesV1(Iterable<SyncMemoryV1> data) async {
+  Future<void> updateMemoriesV2(Iterable<SyncMemoryV2> data) async {
     try {
       await _db.batch((batch) {
         for (final memory in data) {
@@ -616,7 +666,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
         }
       });
     } catch (error, stack) {
-      _logger.severe('Error: updateMemoriesV1', error, stack);
+      _logger.severe('Error: updateMemoriesV2', error, stack);
       rethrow;
     }
   }
@@ -706,7 +756,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     try {
       await _db.batch((batch) {
         for (final userMetadata in data) {
-          final companion = UserMetadataEntityCompanion(value: Value(userMetadata.value as Map<String, Object?>));
+          final companion = UserMetadataEntityCompanion(value: Value(userMetadata.value));
 
           batch.insert(
             _db.userMetadataEntity,
@@ -811,7 +861,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     }
   }
 
-  Future<void> updateAssetFacesV2(Iterable<SyncAssetFaceV2> data) async {
+  Future<void> updateAssetFacesV3(Iterable<SyncAssetFaceV3> data) async {
     try {
       await _db.batch((batch) {
         for (final assetFace in data) {
@@ -837,7 +887,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
         }
       });
     } catch (error, stack) {
-      _logger.severe('Error: updateAssetFacesV2', error, stack);
+      _logger.severe('Error: updateAssetFacesV3', error, stack);
       rethrow;
     }
   }
@@ -892,7 +942,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     try {
       await _db.batch((batch) {
         for (final assetOcr in data) {
-          batch.deleteWhere(_db.assetOcrEntity, (row) => row.id.equals(assetOcr.id));
+          batch.deleteWhere(_db.assetOcrEntity, (row) => row.assetId.equals(assetOcr.assetId));
         }
       });
     } catch (error, stack) {
@@ -901,37 +951,13 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     }
   }
 
-  Future<void> pruneAssets() async {
+  Future<void> resetAssetOcrV1() async {
+    _logger.fine("resetAssetOcrV1 received. Resetting OCR entities");
     try {
-      await _db.transaction(() async {
-        final authQuery = _db.authUserEntity.selectOnly()
-          ..addColumns([_db.authUserEntity.id])
-          ..limit(1);
-        final currentUserId = await authQuery.map((row) => row.read(_db.authUserEntity.id)).getSingleOrNull();
-        if (currentUserId == null) {
-          _logger.warning('No authenticated user found during pruneAssets. Skipping asset pruning.');
-          return;
-        }
-
-        final partnerQuery = _db.partnerEntity.selectOnly()
-          ..addColumns([_db.partnerEntity.sharedById])
-          ..where(_db.partnerEntity.sharedWithId.equals(currentUserId));
-        final partnerIds = await partnerQuery.map((row) => row.read(_db.partnerEntity.sharedById)).get();
-
-        final validUsers = {currentUserId, ...partnerIds.nonNulls};
-
-        // Asset is not owned by the current user or any of their partners and is not part of any (shared) album
-        // Likely a stale asset that was previously shared but has been removed
-        await _db.remoteAssetEntity.deleteWhere((asset) {
-          return asset.ownerId.isNotIn(validUsers) &
-              asset.id.isNotInQuery(
-                _db.remoteAlbumAssetEntity.selectOnly()..addColumns([_db.remoteAlbumAssetEntity.assetId]),
-              );
-        });
-      });
+      await _db.assetOcrEntity.deleteAll();
     } catch (error, stack) {
-      _logger.severe('Error: pruneAssets', error, stack);
-      // We do not rethrow here as this is a client-only cleanup and should not affect the sync process
+      _logger.severe('Error: resetAssetOcrV1', error, stack);
+      rethrow;
     }
   }
 }
@@ -955,6 +981,7 @@ extension on AssetOrder {
 extension on MemoryType {
   MemoryTypeEnum toMemoryType() => switch (this) {
     MemoryType.onThisDay => MemoryTypeEnum.onThisDay,
+    MemoryType.birthday => MemoryTypeEnum.birthday,
   };
 }
 

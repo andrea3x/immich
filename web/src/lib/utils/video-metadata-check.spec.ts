@@ -14,7 +14,7 @@ function u64be(n: bigint): Uint8Array {
 }
 
 function ascii(text: string): Uint8Array {
-  return new Uint8Array([...text].map((c) => c.charCodeAt(0)));
+  return new Uint8Array([...text].map((c) => c.codePointAt(0)!));
 }
 
 function concatBytes(parts: Uint8Array[]): Uint8Array {
@@ -41,8 +41,8 @@ function largesizeBox(type: string, ...contents: Uint8Array[]): Uint8Array {
   return concatBytes([u32be(1), ascii(type), u64be(totalSize), body]);
 }
 
-function toFile(bytes: Uint8Array, name = 'video.mp4'): File {
-  return new File([bytes as BlobPart], name, { type: 'video/mp4' });
+function toFile(bytes: Uint8Array): File {
+  return new File([bytes as BlobPart], 'video.mp4', { type: 'video/mp4' });
 }
 
 const FTYP = box('ftyp', ascii('isom'));

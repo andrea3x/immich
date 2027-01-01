@@ -1,17 +1,14 @@
 import 'package:immich_mobile/domain/models/memory.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/memory.repository.dart';
-import 'package:logging/logging.dart';
 
 /// Accesses Memories; a specialized collection of assets with some novel display mechanism
 class MemoryService {
-  final log = Logger("MemoryService");
-
   final MemoryRepository _repository;
 
-  MemoryService(this._repository);
+  const MemoryService(this._repository);
 
   Future<List<Memory>> getMemoryLane(String ownerId) {
-    return _repository.getAll(ownerId);
+    return _repository.getAll(ownerId, birthdaysFirst: true);
   }
 
   Future<List<Memory>> getAll(String ownerId, {bool onlyFavorites = false}) {

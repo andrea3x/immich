@@ -1,8 +1,8 @@
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
-import { controllers } from 'src/controllers';
-import { AuthenticatedOptions, getAuthenticatedOptions } from 'src/middleware/auth.guard';
+import { controllers } from 'src/controllers/index.js';
+import { AuthenticatedOptions, getAuthenticatedOptions } from 'src/middleware/auth.guard.js';
 
 const UNAUTHENTICATED_ADMIN_ROUTES = new Set([
   'GET admin/maintenance/status',
@@ -46,6 +46,7 @@ const ADMIN_ROUTES = new Set([
 /** Routes a shared link (`?key=`) is allowed to reach, i.e. `@Authenticated({ sharedLink: true })` */
 const SHARED_LINK_ROUTES = new Set([
   'DELETE assets/:id/video/stream/:sessionId',
+  'DELETE uploads/:id',
   'GET albums/:id',
   'GET albums/:id/map-markers',
   'GET assets/:id',
@@ -58,11 +59,15 @@ const SHARED_LINK_ROUTES = new Set([
   'GET shared-links/me',
   'GET timeline/bucket',
   'GET timeline/buckets',
+  'GET uploads/:id',
+  'PATCH uploads/:id',
   'POST assets',
   'POST download/archive',
   'POST download/info',
   'POST search/metadata',
   'POST shared-links/login',
+  'POST uploads',
+  'PUT uploads/:id/sidecar',
 ]);
 
 const isAdminPermission = (permission: AuthenticatedOptions['permission']) =>
@@ -92,7 +97,7 @@ const getRoutes = () => {
         id: `${method} ${path}`,
         label: `${Controller.name}.${name} (${method} /${path})`,
         path,
-        auth: getAuthenticatedOptions(reflector, handler),
+        auth: getAuthenticatedOptions(reflector, [handler]),
       };
     });
   });

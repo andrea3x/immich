@@ -1,20 +1,20 @@
 import { Selectable, ShallowDehydrateObject } from 'kysely';
-import { MapAsset } from 'src/dtos/asset-response.dto';
-import { AssetEditActionItem } from 'src/dtos/editing.dto';
-import { AssetFileType } from 'src/enum';
-import { FaceSearchResult } from 'src/repositories/search.repository';
-import { ActivityTable } from 'src/schema/tables/activity.table';
-import { AssetTable } from 'src/schema/tables/asset.table';
-import { PartnerTable } from 'src/schema/tables/partner.table';
-import { AudioStreamInfo, VideoFormat, VideoStreamInfo } from 'src/types';
-import { AlbumFactory } from 'test/factories/album.factory';
-import { AssetFaceFactory } from 'test/factories/asset-face.factory';
-import { AssetFactory } from 'test/factories/asset.factory';
-import { MemoryFactory } from 'test/factories/memory.factory';
-import { SharedLinkFactory } from 'test/factories/shared-link.factory';
-import { StackFactory } from 'test/factories/stack.factory';
-import { UserFactory } from 'test/factories/user.factory';
-import { newUuid } from 'test/small.factory';
+import { MapAsset } from 'src/dtos/asset-response.dto.js';
+import { AssetEditActionItem } from 'src/dtos/editing.dto.js';
+import { AssetFileType } from 'src/enum.js';
+import { FaceSearchResult } from 'src/repositories/search.repository.js';
+import { ActivityTable } from 'src/schema/tables/activity.table.js';
+import { AssetTable } from 'src/schema/tables/asset.table.js';
+import { PartnerTable } from 'src/schema/tables/partner.table.js';
+import type { AudioStreamInfo, VideoFormat, VideoStreamInfo } from 'src/types.js';
+import { AlbumFactory } from 'test/factories/album.factory.js';
+import { AssetFaceFactory } from 'test/factories/asset-face.factory.js';
+import { AssetFactory } from 'test/factories/asset.factory.js';
+import { MemoryFactory } from 'test/factories/memory.factory.js';
+import { SharedLinkFactory } from 'test/factories/shared-link.factory.js';
+import { StackFactory } from 'test/factories/stack.factory.js';
+import { UserFactory } from 'test/factories/user.factory.js';
+import { newUuid } from 'test/small.factory.js';
 
 export const getForStorageTemplate = (asset: ReturnType<AssetFactory['build']>) => {
   return {
@@ -174,7 +174,7 @@ export const getForGenerateThumbnail = (asset: ReturnType<AssetFactory['build']>
   files: asset.files.map((file) => getDehydrated(file)),
   exifInfo: getDehydrated(asset.exifInfo),
   edits: asset.edits.map(({ action, parameters }) => ({ action, parameters })) as AssetEditActionItem[],
-  videoStream: null as (VideoStreamInfo & { timeBase: number }) | null,
+  videoStream: null as (VideoStreamInfo & { timeBase: number; timeBaseNum: number }) | null,
   audioStream: null as AudioStreamInfo | null,
   format: null as VideoFormat | null,
 });
@@ -189,6 +189,7 @@ export const getForDetectedFaces = (asset: ReturnType<AssetFactory['build']>) =>
   visibility: asset.visibility,
   exifInfo: getDehydrated(asset.exifInfo),
   faces: asset.faces.map((face) => getDehydrated(face)),
+  edits: asset.edits.map(({ action, parameters }) => ({ action, parameters })) as AssetEditActionItem[],
   previewFile: asset.files
     .filter((file) => file.type === AssetFileType.Preview)
     .toSorted((a) => (a.isEdited ? -1 : 1))

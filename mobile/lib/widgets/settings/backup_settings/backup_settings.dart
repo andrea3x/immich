@@ -14,9 +14,7 @@ import 'package:immich_mobile/providers/backup/backup_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
-import 'package:immich_mobile/widgets/settings/setting_group_title.dart';
-import 'package:immich_mobile/widgets/settings/setting_list_tile.dart';
-import 'package:immich_mobile/widgets/settings/settings_sub_page_scaffold.dart';
+import 'package:immich_ui/immich_ui.dart';
 
 class BackupSettings extends StatelessWidget {
   const BackupSettings({super.key});
@@ -276,8 +274,10 @@ class _BackupDelaySlider extends ConsumerWidget {
             await ref.read(settingsProvider).write(SettingsKey.backupTriggerDelay, seconds);
           },
           onChangeEnd: (double v) async {
+            final fgService = ref.read(backgroundWorkerFgServiceProvider);
             final seconds = backupDelayToSeconds(v.toInt());
             await ref.read(settingsProvider).write(SettingsKey.backupTriggerDelay, seconds);
+            await fgService.configure(minimumDelaySeconds: seconds);
           },
           max: 3.0,
           min: 0.0,
